@@ -1,98 +1,130 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { View, Text, FlatList, ActivityIndicator, TouchableOpacity, RefreshControl, Pressable } from 'react-native';
+import { useAuth } from '@/context/AuthContext';
+import { useCallback, useEffect, useState } from 'react';
+import { Order, OrderService } from '@/services/OrderService';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { user, accessToken, logout } = useAuth();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const fetchOrders = useCallback(async () => {
+    try {
+      if (!accessToken) return;
+      const data = await OrderService.getOrders(accessToken);
+      setOrders(data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    if (accessToken) fetchOrders();
+  }, [accessToken, fetchOrders]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchOrders();
+  };
+
+  const handleCreateMockOrder = async () => {
+    if (user && accessToken) {
+      setLoading(true);
+      await OrderService.createMockOrder(accessToken);
+      await fetchOrders();
+    }
+  };
+
+  const handleLogout = () => logout();
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'PENDING': return '#F59E0B';
+      case 'CONFIRMED': return '#3B82F6';
+      case 'IN_TRANSIT': return '#8B5CF6';
+      case 'DELIVERED': return '#10B981';
+      default: return '#6B7280';
+    }
+  };
+
+  const renderOrderItem = ({ item }: { item: Order }) => (
+    <View className="bg-white rounded-xl p-4">
+      <View className="flex-row items-center justify-between mb-3">
+        <Text className="text-sm font-bold text-slate-700">
+          #{item.id.substring(0, 6).toUpperCase()}
+        </Text>
+        <View className="px-2 py-1 rounded-full" style={{ backgroundColor: getStatusColor(item.status) }}>
+          <Text className="text-white text-[10px] font-bold">{item.status}</Text>
+        </View>
+      </View>
+
+      <View className="mb-3">
+        <View className="flex-row items-center gap-2">
+          <Ionicons name="location-outline" size={16} color="#E8611A" />
+          <Text className="text-sm text-slate-600 flex-1" numberOfLines={1}>
+            {item.pickupAddress}
+          </Text>
+        </View>
+        <View className="h-4 border-l border-slate-200 my-1 ml-[7.5px]" />
+        <View className="flex-row items-center gap-2">
+          <Ionicons name="flag-outline" size={16} color="#2478CC" />
+          <Text className="text-sm text-slate-600 flex-1" numberOfLines={1}>
+            {item.deliveryAddress}
+          </Text>
+        </View>
+      </View>
+
+      <View className="flex-row items-center justify-between border-t border-slate-100 pt-3">
+        <Text className="text-lg font-bold text-slate-900">R$ {item.price.toFixed(2)}</Text>
+        <Pressable className="bg-slate-100 px-3 py-2 rounded-lg">
+          <Text className="text-slate-700 font-semibold text-xs">Ver Detalhes</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  return (
+    <SafeAreaView className="flex-1 bg-slate-100">
+      <View className="px-5 py-4 bg-white flex-row items-center justify-between border-b border-slate-200">
+        <View>
+          <Text className="text-lg font-bold text-slate-900">Olá, {user?.name || user?.email || "Entregador"}</Text>
+          <Text className="text-sm text-slate-500">Você tem {orders.length} pedidos disponíveis</Text>
+        </View>
+        <TouchableOpacity onPress={handleLogout} className="p-2">
+          <Ionicons name="log-out-outline" size={24} color="#EF4444" />
+        </TouchableOpacity>
+      </View>
+
+      {loading && !refreshing ? (
+        <View className="mt-5">
+          <ActivityIndicator size="large" color="#E8611A" />
+        </View>
+      ) : (
+        <FlatList
+          data={orders}
+          keyExtractor={(item) => item.id}
+          renderItem={renderOrderItem}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+          contentContainerStyle={{ padding: 16 }}
+          ItemSeparatorComponent={() => <View className="h-4" />}
+          ListEmptyComponent={
+            <View className="items-center justify-center py-10">
+              <Text className="mb-4 text-slate-500">Nenhum pedido encontrado</Text>
+              <Pressable className="h-12 rounded-lg bg-orange-600 items-center justify-center px-4" onPress={handleCreateMockOrder}>
+                <Text className="text-white font-semibold text-base">Criar Pedido Teste</Text>
+              </Pressable>
+            </View>
+          }
+        />
+      )}
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
